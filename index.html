@@ -402,7 +402,7 @@ var messages=[
  {from:"her",text:"那我下单啦，鸡翅少放点糖",t:"18:32"},
  {from:"her",text:"对了，米饭多盛一点，我饿了",t:"18:32"}
 ];
-var unread=2, open=true, orderFilter="all", catFilter="全部";
+var unread=0, open=true, orderFilter="all", catFilter="全部";
 
 /* ---------- toast ---------- */
 var toastTimer;
@@ -647,7 +647,7 @@ function saveState(){
 }
 var saved=null;try{saved=JSON.parse(localStorage.getItem("chefStateV1")||"null");}catch(e){}
 if(saved&&saved.orders){
-  orders=saved.orders;var _td=new Date();_td.setHours(0,0,0,0);messages=(saved.messages||[]).filter(function(m){return (m.ts||0)>=_td.getTime();});unread=saved.unread||0;seq=saved.seq||orders.length;open=saved.open!==false;
+  orders=saved.orders;var _td=new Date();_td.setHours(0,0,0,0);messages=(saved.messages||[]).filter(function(m){return (m.ts||0)>=_td.getTime();});unread=0;seq=saved.seq||orders.length;open=saved.open!==false;
   if(saved.dishes){var imgBy={};dishes.forEach(function(d){imgBy[d.name]=d.img;});
     dishes=saved.dishes.map(function(d){d.img=imgBy[d.name]||"";return d;});}
 }else{orders=[];messages=[];unread=0;seq=0;}
