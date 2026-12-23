@@ -655,8 +655,7 @@ function send(payload,title){
   payload.ts=payload.ts||Date.now();
   payload.id=payload.id||("m"+payload.ts+Math.random().toString(36).slice(2,8));
   seen[payload.id]=1;saveSeen();
-  return fetch("https://ntfy.sh/",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({topic:TOPIC,title:title||"神秘商店厨师端",message:JSON.stringify(payload),priority:4,tags:["bell"]})}).catch(function(){});
+  var body=JSON.stringify(payload);try{if(navigator.sendBeacon&&navigator.sendBeacon("https://ntfy.sh/"+TOPIC,new Blob([body],{type:"text/plain"})))return Promise.resolve();}catch(e){} return fetch("https://ntfy.sh/"+TOPIC,{method:"POST",headers:{"Content-Type":"text/plain"},body:body}).catch(function(){});
 }
 window.__syncSend=send;
 var audioCtx=null;
@@ -737,9 +736,10 @@ function handle(p,live){
 applying=true;setOpen(open);applying=false;
 refresh();
 try{
-  fetch("https://ntfy.sh/"+TOPIC+"/json?poll=1&since=12h").then(function(r){return r.text();}).then(function(txt){
+  function poll(){fetch("https://ntfy.sh/"+TOPIC+"/json?poll=1&since=12h").then(function(r){return r.text();}).then(function(txt){
     txt.trim().split("\n").forEach(function(line){try{var e=JSON.parse(line);if(e.event==="message")handle(JSON.parse(e.message),false);}catch(x){}});
-  }).catch(function(){});
+  }).catch(function(){});}
+  poll();setInterval(poll,10000);
   var es=new EventSource("https://ntfy.sh/"+TOPIC+"/sse");
   es.onmessage=function(ev){try{var e=JSON.parse(ev.data);if(e.event==="message")handle(JSON.parse(e.message),true);}catch(x){}};
 }catch(e){}
