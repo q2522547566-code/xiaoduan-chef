@@ -594,7 +594,7 @@ function renderChat(){
     return '<div class="msg '+(m.from==="me"?"me":"her")+'">'+escH(m.text)+'<span class="t">'+m.t+'</span></div>'}).join("");
 }
 function scrollChat(){var b=$("#chatBody");b.scrollTop=b.scrollHeight}
-function pushMsg(from,text){messages.push({from:from,text:text,t:nowTime()});renderChat();scrollChat()}
+function pushMsg(from,text,ts,id){var d=new Date(ts||Date.now());var t=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);messages.push({from:from,text:text,t:t,ts:ts||Date.now(),id:id||""});renderChat();scrollChat()}
 var QUICK=["收到，马上开火","大概 20 分钟好","做好了，过来吃吧","今天想吃什么？","多吃点，别饿着 ♥"];
 $("#quickReplies").innerHTML=QUICK.map(function(q){return '<button type="button">'+q+'</button>'}).join("");
 document.querySelectorAll("#quickReplies button").forEach(function(b){
@@ -647,7 +647,7 @@ function saveState(){
 }
 var saved=null;try{saved=JSON.parse(localStorage.getItem("chefStateV1")||"null");}catch(e){}
 if(saved&&saved.orders){
-  orders=saved.orders;messages=saved.messages||[];unread=saved.unread||0;seq=saved.seq||orders.length;open=saved.open!==false;
+  orders=saved.orders;var _td=new Date();_td.setHours(0,0,0,0);messages=(saved.messages||[]).filter(function(m){return (m.ts||0)>=_td.getTime();});unread=saved.unread||0;seq=saved.seq||orders.length;open=saved.open!==false;
   if(saved.dishes){var imgBy={};dishes.forEach(function(d){imgBy[d.name]=d.img;});
     dishes=saved.dishes.map(function(d){d.img=imgBy[d.name]||"";return d;});}
 }else{orders=[];messages=[];unread=0;seq=0;}
@@ -728,8 +728,11 @@ function handle(p,live){if(typeof p==="string"){try{p=JSON.parse(p);}catch(e){re
   }else if(p.kind==="finish"){
     toast("薇薇说本单完结啦 ♥");if(live)notify("本单完结",p.text||"");
   }else if(p.kind==="msg"&&p.from==="her"){
-    applying=true;_pushMsg("her",p.text);applying=false;
-    if(cur!=="msg")unread++;
+    var _td2=new Date();_td2.setHours(0,0,0,0);
+    if((p.ts||0)<_td2.getTime())return;
+    if(messages.some(function(m){return m.id&&m.id===p.id;}))return;
+    applying=true;_pushMsg("her",p.text,p.ts,p.id);applying=false;
+    if(cur!=="msg"&&live)unread++;
     renderNav();saveState();
     if(live)notify("薇薇留言",p.text);
   }
