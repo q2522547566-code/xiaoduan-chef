@@ -481,7 +481,7 @@ function renderOrders(){
         return '<div class="o-item">'+(pic?'<img class="o-thumb" src="'+pic+'" alt="'+i.name+'">':"")+
         '<span class="nm">'+i.name+'</span><span class="qty">×'+i.qty+
         '</span><span class="amt">'+money(i.price*i.qty)+'</span></div>'}).join("")+'</div>'+
-      (o.remark?'<div class="o-remark">备注：'+o.remark+'</div>':"")+
+      (o.remark?'<div class="o-remark">备注：'+escH(o.remark)+'</div>':"")+
       '<div class="o-foot"><span class="o-total">合计 <b>'+money(orderTotal(o))+'</b></span>'+
       '<div class="o-actions">'+acts+'</div></div></article>'}).join("");
   document.querySelectorAll("#orderList [data-act]").forEach(function(b){
@@ -506,7 +506,7 @@ function showReceipt(o){
    '<div class="r-line"><span>顾客</span><span>段雨薇</span></div>'+
    '<div class="r-line"><span>下单</span><span>'+o.time+'</span></div><hr>'+
    o.items.map(function(i){return '<div class="r-line"><span>'+i.name+' ×'+i.qty+'</span><span>'+money(i.price*i.qty)+'</span></div>'}).join("")+
-   (o.remark?'<hr><div>备注：'+o.remark+'</div>':"")+
+   (o.remark?'<hr><div>备注：'+escH(o.remark)+'</div>':"")+
    '<hr><div class="r-line"><b>合计</b><b>'+money(orderTotal(o))+'</b></div>';
   $("#receiptMask").classList.add("on");
 }
@@ -591,7 +591,7 @@ $("#dishForm").onsubmit=function(e){
 function nowTime(){var d=new Date();return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function renderChat(){
   $("#chatBody").innerHTML=messages.map(function(m){
-    return '<div class="msg '+(m.from==="me"?"me":"her")+'">'+m.text+'<span class="t">'+m.t+'</span></div>'}).join("");
+    return '<div class="msg '+(m.from==="me"?"me":"her")+'">'+escH(m.text)+'<span class="t">'+m.t+'</span></div>'}).join("");
 }
 function scrollChat(){var b=$("#chatBody");b.scrollTop=b.scrollHeight}
 function pushMsg(from,text){messages.push({from:from,text:text,t:nowTime()});renderChat();scrollChat()}
@@ -630,6 +630,120 @@ $("#receiptOk").onclick=function(){$("#receiptMask").classList.remove("on")};
 
 /* ---------- init ---------- */
 renderNav();renderOrders();renderMenu();renderChat();renderStats();
+</script>
+
+<script id="syncV1">
+(function(){
+var TOPIC="xd-9f081a68c8b6102b0947c75c35797838";
+function escH(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+window.escH=escH;
+var sim=document.getElementById("simBtn");if(sim)sim.style.display="none";
+document.querySelectorAll("p").forEach(function(p){if(p.textContent.indexOf("样板演示")>=0)p.textContent="已与点菜端接通 · 新订单实时提醒";});
+var seen={};try{seen=JSON.parse(localStorage.getItem("chefSeenV1")||"{}");}catch(e){}
+function saveSeen(){try{localStorage.setItem("chefSeenV1",JSON.stringify(seen));}catch(e){}}
+function saveState(){
+  try{localStorage.setItem("chefStateV1",JSON.stringify({orders:orders,messages:messages,unread:unread,seq:seq,open:open,
+    dishes:dishes.map(function(d){return{name:d.name,price:d.price,cat:d.cat,desc:d.desc,on:d.on,rec:!!d.rec};})}))}catch(e){}
+}
+var saved=null;try{saved=JSON.parse(localStorage.getItem("chefStateV1")||"null");}catch(e){}
+if(saved&&saved.orders){
+  orders=saved.orders;messages=saved.messages||[];unread=saved.unread||0;seq=saved.seq||orders.length;open=saved.open!==false;
+  if(saved.dishes){var imgBy={};dishes.forEach(function(d){imgBy[d.name]=d.img;});
+    dishes=saved.dishes.map(function(d){d.img=imgBy[d.name]||"";return d;});}
+}else{orders=[];messages=[];unread=0;seq=0;}
+function send(payload,title){
+  payload.ts=payload.ts||Date.now();
+  payload.id=payload.id||("m"+payload.ts+Math.random().toString(36).slice(2,8));
+  seen[payload.id]=1;saveSeen();
+  return fetch("https://ntfy.sh/",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({topic:TOPIC,title:title||"神秘商店厨师端",message:JSON.stringify(payload),priority:4,tags:["bell"]})}).catch(function(){});
+}
+window.__syncSend=send;
+var audioCtx=null;
+function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  [880,1174,1568].forEach(function(f,i){var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=f;o.connect(g);g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(.18,audioCtx.currentTime+i*.18);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+i*.18+.35);
+    o.start(audioCtx.currentTime+i*.18);o.stop(audioCtx.currentTime+i*.18+.4);});}catch(e){}}
+function notify(title,body){
+  beep();if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  if(window.Notification&&Notification.permission==="granted"){try{new Notification(title,{body:body});}catch(e){}}
+  document.title="🔔 "+title;
+}
+var nb=document.createElement("button");
+nb.textContent="开启新订单提醒";
+nb.style.cssText="position:fixed;right:14px;bottom:86px;z-index:999;background:#2563eb;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.25)";
+nb.onclick=function(){beep();if(window.Notification)Notification.requestPermission().then(function(p){nb.textContent=p==="granted"?"提醒已开启 ✓":"提醒未授权，页面打开时响铃";});else nb.textContent="页面打开时响铃提醒";};
+document.body.appendChild(nb);
+if(window.Notification&&Notification.permission==="granted")nb.textContent="提醒已开启 ✓";
+function fmtTime(ts){var d=new Date(ts||Date.now());return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);}
+function refresh(){renderOrders();renderMenu();renderChat();renderStats();renderNav();saveState();}
+window.renderStats=function(){
+  var today=new Date();today.setHours(0,0,0,0);
+  var todays=orders.filter(function(o){return (o.ts||0)>=today.getTime();});
+  var valid=todays.filter(function(o){return o.status!=="cancel";});
+  var done=todays.filter(function(o){return o.status==="done";});
+  var moneyDone=done.reduce(function(s,o){return s+orderTotal(o);},0);
+  document.querySelector("#stOrders").textContent=valid.length;
+  document.querySelector("#stMoney").textContent=money(moneyDone);
+  document.querySelector("#stPending").textContent=orders.filter(function(o){return o.status==="new"||o.status==="cooking"||o.status==="ready";}).length;
+  document.querySelector("#stDishes").textContent=dishes.filter(function(d){return d.on;}).length;
+  document.querySelector("#billCard").innerHTML=(valid.length?valid.map(function(o){
+    return '<div class="bill-row"><span>'+escH(o.no)+' <span class="sub">'+escH(STATUS[o.status].label)+" · "+o.items.map(function(i){return escH(i.name)+"×"+i.qty;}).join("、")+
+    '</span></span><b>'+money(orderTotal(o))+'</b></div>';}).join(""):'<div class="bill-row"><span>今天还没有订单</span><b>'+money(0)+'</b></div>')+
+    '<div class="bill-row"><span><b>今日营业额（已完成）</b></span><b style="color:var(--blue)">'+money(moneyDone)+'</b></div>';
+};
+var _orderAction=window.orderAction;
+window.orderAction=function(act,no){_orderAction(act,no);var o=findOrder(no);
+  if(o&&(act==="next"||act==="cancel"))send({kind:"status",no:no,status:o.status,label:no+" "+STATUS[o.status].label},"订单状态更新");
+  saveState();};
+var applying=false;
+var _pushMsg=window.pushMsg;
+window.pushMsg=function(from,text){_pushMsg(from,text);
+  if(from==="me"&&!applying)send({kind:"msg",from:"me",text:text},"厨师回复");
+  saveState();};
+var _setOpen=window.setOpen;
+window.setOpen=function(v){_setOpen(v);if(!applying)send({kind:"shop",open:v},"店铺状态");saveState();};
+var annBtn=document.getElementById("saveAnnounce");
+if(annBtn){var _ann=annBtn.onclick;annBtn.onclick=function(e){var v=document.getElementById("announce").value.trim();
+  if(v)send({kind:"announce",text:v},"店铺公告");if(_ann)return _ann.call(this,e);};}
+var menuSnap=JSON.stringify(dishes.map(function(d){return[d.name,d.price,d.cat,d.desc,d.on,!!d.rec];}));
+var menuTimer=null;
+var _renderMenu=window.renderMenu;
+window.renderMenu=function(){_renderMenu();
+  var snap=JSON.stringify(dishes.map(function(d){return[d.name,d.price,d.cat,d.desc,d.on,!!d.rec];}));
+  if(snap!==menuSnap){menuSnap=snap;saveState();clearTimeout(menuTimer);
+    menuTimer=setTimeout(function(){send({kind:"menu",dishes:dishes.map(function(d){return{name:d.name,price:d.price,cat:d.cat,desc:d.desc,on:d.on,rec:!!d.rec};})},"菜单更新");},600);}
+};
+function handle(p,live){
+  if(!p||!p.kind||seen[p.id])return;
+  seen[p.id]=1;saveSeen();
+  if(p.kind==="order"){
+    seq++;
+    orders.unshift({no:"#"+("00"+seq).slice(-3),time:fmtTime(p.ts),ts:p.ts||Date.now(),status:"new",fresh:true,
+      remark:p.note||"",items:(p.items||[]).map(function(i){return{name:i.name,price:i.price,qty:i.qty};})});
+    orderFilter="all";refresh();
+    if(live)notify("神秘商店新订单",(p.items||[]).map(function(i){return i.name+"×"+i.qty;}).join("、")+" 合计 "+money(p.total||0));
+    toast("新订单来了，快接单");
+  }else if(p.kind==="finish"){
+    toast("薇薇说本单完结啦 ♥");if(live)notify("本单完结",p.text||"");
+  }else if(p.kind==="msg"&&p.from==="her"){
+    applying=true;_pushMsg("her",p.text);applying=false;
+    if(cur!=="msg")unread++;
+    renderNav();saveState();
+    if(live)notify("薇薇留言",p.text);
+  }
+}
+applying=true;setOpen(open);applying=false;
+refresh();
+try{
+  fetch("https://ntfy.sh/"+TOPIC+"/json?poll=1&since=12h").then(function(r){return r.text();}).then(function(txt){
+    txt.trim().split("\n").forEach(function(line){try{var e=JSON.parse(line);if(e.event==="message")handle(JSON.parse(e.message),false);}catch(x){}});
+  }).catch(function(){});
+  var es=new EventSource("https://ntfy.sh/"+TOPIC+"/sse");
+  es.onmessage=function(ev){try{var e=JSON.parse(ev.data);if(e.event==="message")handle(JSON.parse(e.message),true);}catch(x){}};
+}catch(e){}
+})();
 </script>
 </body>
 </html>
